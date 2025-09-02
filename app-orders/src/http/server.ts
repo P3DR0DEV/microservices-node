@@ -1,3 +1,5 @@
+import '@opentelemetry/auto-instrumentations-node/register'
+
 import { fastify } from 'fastify';
 import { fastifyCors } from '@fastify/cors';
 import {
@@ -10,6 +12,7 @@ import { db } from '../database/client.ts';
 import { schema } from '../database/schema/index.ts';
 import { randomUUID } from 'node:crypto';
 import { dispatchOrderCreatedMessage } from '../broker/messages/order-created.ts';
+import {trace} from '@opentelemetry/api'
 
 const app = fastify().withTypeProvider<ZodTypeProvider>();
 
@@ -35,6 +38,15 @@ app.post('/orders', {
 
   const orderId = randomUUID();
 
+  const order = await db.insert(schema.orders).values({
+    id: orderId,
+    customerId: '01990bdc-8a08-711b-a888-36a24a8b76c0',
+    amount,
+  }).returning()
+
+  
+  trace.getActiveSpan()?.setAttribute('order_id', orderId);
+
   dispatchOrderCreatedMessage({
     orderId,
     amount,
@@ -42,12 +54,6 @@ app.post('/orders', {
       id: '01990bdc-8a08-711b-a888-36a24a8b76c0',
     },
   });
-
-  const order = await db.insert(schema.orders).values({
-    id: orderId,
-    customerId: '01990bdc-8a08-711b-a888-36a24a8b76c0',
-    amount,
-  }).returning()
 
   console.log(`Creating an order with amount: ${amount}`);
   reply.status(201).send('Orders');
